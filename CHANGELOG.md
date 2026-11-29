@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Zenvy window: a new **Start with PC** switch makes the agent start by itself after you log in, including on Hyprland setups that never activate `graphical-session.target`.
+- Phone: the floating screen window now stays above the top bar and the tab bar, so it can no longer get stuck behind them.
+
 ## 0.2.0
 
 - Media: the player (VLC, Spotify and so on) now has its own volume slider, separate from the PC volume slider, which is now labelled "PC volume".
