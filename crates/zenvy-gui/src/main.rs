@@ -4,6 +4,7 @@
 //! The look follows the Android app: the same colour tokens, tonal cards, pill buttons and line icons.
 
 mod admin;
+mod autostart;
 mod icons;
 mod theme;
 
@@ -80,6 +81,8 @@ const SCOPES: &[(&str, &str, Icon, &str, bool)] = &[
 
 enum Msg {
     Poll(Result<(Status, Vec<Device>), String>),
+    /// Whether the agent starts with the PC; `None` hides the switch.
+    Autostart(Option<bool>),
     /// The result of a change the person asked for: `Err` is shown as a notice.
     Action(Result<String, String>),
 }
@@ -115,6 +118,7 @@ struct ZenvyApp {
     confirm_grant: Option<(String, String)>,
     notice: Option<(String, Instant)>,
     start_note: Option<String>,
+    autostart: Option<bool>,
 }
 
 fn load_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
@@ -285,6 +289,30 @@ fn toggle_row(ui: &mut egui::Ui, on: bool, label: &str, p: &Palette) -> bool {
         .clicked()
 }
 
+/// An on/off switch: accent track with the knob to the right when on.
+fn switch(ui: &mut egui::Ui, on: bool, label: &str, p: &Palette) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(52.0, 30.0), Sense::click());
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), on, label)
+    });
+    ui.painter().rect_filled(
+        rect,
+        CornerRadius::same(15),
+        if on { PRIMARY } else { p.secondary },
+    );
+    let x = if on {
+        rect.max.x - 15.0
+    } else {
+        rect.min.x + 15.0
+    };
+    ui.painter().circle_filled(
+        egui::pos2(x, rect.center().y),
+        11.0,
+        if on { ON_PRIMARY } else { p.variant },
+    );
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 fn status_dot(ui: &mut egui::Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
     ui.painter().circle_filled(rect.center(), 4.0, color);
@@ -356,7 +384,9 @@ impl ZenvyApp {
         let (poke, poked) = channel::<()>();
         let (t2, ctx) = (tx.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || loop {
-            if t2.send(Msg::Poll(admin::poll())).is_err() {
+            if t2.send(Msg::Poll(admin::poll())).is_err()
+                || t2.send(Msg::Autostart(autostart::is_on())).is_err()
+            {
                 break;
             }
             ctx.request_repaint();
@@ -376,6 +406,7 @@ impl ZenvyApp {
             confirm_grant: None,
             notice: None,
             start_note: None,
+            autostart: None,
         };
         for a in std::env::args() {
             match a.as_str() {
@@ -422,6 +453,7 @@ impl ZenvyApp {
                     self.error = Some(e);
                     self.loaded = true;
                 }
+                Msg::Autostart(on) => self.autostart = on,
                 Msg::Action(Ok(t)) => {
                     if !t.is_empty() {
                         self.say(t)
@@ -581,8 +613,42 @@ impl ZenvyApp {
         });
     }
 
+    fn autostart_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, p: &Palette) {
+        let Some(on) = self.autostart else { return };
+        card(ui, p.container, |ui| {
+            ui.horizontal(|ui| {
+                disc(ui, 46.0, p.secondary, Icon::Power, PRIMARY);
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.label(RichText::new("Start with PC").family(bold()).size(16.5));
+                    ui.label(
+                        RichText::new("Runs after you log in")
+                            .size(13.0)
+                            .color(p.variant),
+                    );
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if switch(ui, on, "Start with PC", p).clicked() {
+                        self.autostart = Some(!on);
+                        self.act(ctx, move || {
+                            autostart::set(!on).map(|()| {
+                                if on {
+                                    "Zenvy will no longer start by itself".into()
+                                } else {
+                                    "Zenvy will start when you log in".into()
+                                }
+                            })
+                        });
+                    }
+                });
+            });
+        });
+    }
+
     fn home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, p: &Palette) {
         self.status_card(ui, p);
+        self.autostart_card(ui, ctx, p);
         ui.add_space(6.0);
         let running = self.status.is_some();
         ui.horizontal(|ui| {

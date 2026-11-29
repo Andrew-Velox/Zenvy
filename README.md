@@ -64,7 +64,7 @@ The easiest way is the **Zenvy window** that the installer adds to your launcher
 
 ![The Zenvy desktop window: phones with their permissions, the QR code, and approving a phone](docs/media/desktop.webp)
 
-It shows whether the agent is running, lists your phones with a switch for each permission, and pairs a new phone. Everything it does is available from the terminal too, and the steps below use the terminal.
+It shows whether the agent is running, lists your phones with a switch for each permission, and pairs a new phone. Its **Start with PC** switch makes the agent start by itself every time you log in. Pairing and permissions are available from the terminal too, and the steps below use the terminal.
 
 1. Install the Android app (the APK from the release, or build it: [android/README.md](android/README.md)).
 2. On the PC run `zenvyd pair`. It shows a QR code.

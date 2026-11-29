@@ -15,11 +15,12 @@ done
 if [ "$(id -u)" -eq 0 ]; then echo "Run this as your normal user, not root." >&2; exit 1; fi
 
 if command -v systemctl >/dev/null; then
+  systemctl --user disable --now zenvy-autostart.service 2>/dev/null || true
   systemctl --user disable --now zenvyd.service 2>/dev/null || true
 fi
 unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/zenvyd.service"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-rm -f "$unit" "$prefix/bin/zenvyd" "$prefix/bin/zenvy" "$data/applications/zenvy.desktop" "$data/icons/hicolor/512x512/apps/zenvy.png"
+rm -f "$unit" "$(dirname "$unit")/zenvy-autostart.service" "$prefix/bin/zenvyd" "$prefix/bin/zenvy" "$data/applications/zenvy.desktop" "$data/icons/hicolor/512x512/apps/zenvy.png"
 command -v systemctl >/dev/null && systemctl --user daemon-reload 2>/dev/null || true
 echo "Removed the zenvyd program, the desktop window and the service."
 

@@ -1,0 +1,21 @@
+# Written to ~/.config/systemd/user/ by the "Start with PC" switch in the Zenvy window.
+#
+# zenvyd.service is wanted by graphical-session.target, which many Hyprland setups never activate (a session started
+# straight from a display manager, without uwsm). This small unit starts with your user session instead, waits for
+# Hyprland to hand its environment to systemd, then starts the agent. It retries for a while because the agent
+# cannot start before the network is up.
+[Unit]
+Description=Start the Zenvy agent after login
+
+[Service]
+# "simple" so that logging in never waits for this
+Type=simple
+ExecStart=/bin/sh -c 'until systemctl --user show-environment | grep -q "^WAYLAND_DISPLAY="; do sleep 2; done; \
+    sleep 5; n=0; \
+    while [ "$$n" -lt 60 ] && ! systemctl --user is-active --quiet zenvyd.service; do \
+        systemctl --user reset-failed zenvyd.service 2>/dev/null; systemctl --user start zenvyd.service; \
+        sleep 10; n=$$((n+1)); \
+    done'
+
+[Install]
+WantedBy=default.target
