@@ -50,7 +50,7 @@ jobs:
           install -m 0644 assets/logo/zenvy-icon-512.png "dist/$d/packaging/zenvy-icon-512.png"
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1700000000 -czf "dist/$d.tar.gz" -C dist "$d"
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
