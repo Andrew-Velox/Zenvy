@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Zenvy window: a new **Send files** card picks files on the PC and offers them to your phones (the same as `zenvyd send`).
+
 ## 0.3.0
 
 - Zenvy window: a new **Start with PC** switch makes the agent start by itself after you log in, including on Hyprland setups that never activate `graphical-session.target`.

@@ -13,6 +13,7 @@ use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Theme, Vec2,
 };
 use icons::Icon;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 use theme::{bold, palette, Palette, ON_PRIMARY, PRIMARY};
@@ -85,6 +86,8 @@ enum Msg {
     Autostart(Option<bool>),
     /// The result of a change the person asked for: `Err` is shown as a notice.
     Action(Result<String, String>),
+    /// The file chooser was closed and anything picked in it has been offered.
+    Sent(Result<String, String>),
 }
 
 struct PairState {
@@ -119,6 +122,8 @@ struct ZenvyApp {
     notice: Option<(String, Instant)>,
     start_note: Option<String>,
     autostart: Option<bool>,
+    /// A file chooser is open: only one at a time.
+    picking: bool,
 }
 
 fn load_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
@@ -156,6 +161,42 @@ fn now_secs() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+/// The line under "Send files", and whether choosing a file makes sense: some paired phone needs the permission.
+fn send_hint(devices: &[Device]) -> (&'static str, bool) {
+    let mut may = devices
+        .iter()
+        .filter(|d| d.scopes.iter().any(|s| s == "files"))
+        .peekable();
+    if may.peek().is_none() {
+        ("Allow Files for a phone first", false)
+    } else if may.any(|d| d.online) {
+        ("Accept on the phone's Keyboard tab", true)
+    } else {
+        ("Open the phone app within 10 minutes", true)
+    }
+}
+
+/// Offers each file in turn and sums up what happened in one line.
+fn offer_all(
+    files: &[PathBuf],
+    mut send: impl FnMut(&Path) -> Result<(), String>,
+) -> Result<String, String> {
+    let name = |f: &Path| {
+        f.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    for f in files {
+        send(f).map_err(|e| format!("{}: {e}", name(f)))?;
+    }
+    Ok(match files {
+        [] => String::new(),
+        [one] => format!("Offered {}. Accept it on the phone.", name(one)),
+        many => format!("Offered {} files. Accept them on the phone.", many.len()),
+    })
 }
 
 /// The address without the scheme, for display.
@@ -407,6 +448,7 @@ impl ZenvyApp {
             notice: None,
             start_note: None,
             autostart: None,
+            picking: false,
         };
         for a in std::env::args() {
             match a.as_str() {
@@ -460,6 +502,13 @@ impl ZenvyApp {
                     }
                 }
                 Msg::Action(Err(e)) => self.say(e),
+                Msg::Sent(r) => {
+                    self.picking = false;
+                    match r {
+                        Ok(t) if t.is_empty() => {}
+                        Ok(t) | Err(t) => self.say(t),
+                    }
+                }
             }
         }
         if let View::Pair(p) = &mut self.view {
@@ -506,7 +555,7 @@ impl ZenvyApp {
 }
 
 impl eframe::App for ZenvyApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.drain();
         let ctx = ui.ctx().clone();
         if matches!(self.view, View::Pair(_)) {
@@ -531,7 +580,7 @@ impl eframe::App for ZenvyApp {
                 self.header(ui, &p);
                 ui.add_space(8.0);
                 match &self.view {
-                    View::Home => self.home(ui, &ctx, &p),
+                    View::Home => self.home(ui, &ctx, frame, &p),
                     View::Pair(_) => self.pairing(ui, &ctx, &p),
                 }
                 if let Some((text, _)) = &self.notice {
@@ -646,9 +695,58 @@ impl ZenvyApp {
         });
     }
 
-    fn home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, p: &Palette) {
+    /// Opens the desktop's file chooser on a worker thread (the window stays alive) and offers what was picked.
+    fn pick_and_send(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        let dialog = rfd::FileDialog::new()
+            .set_title("Send to phone")
+            .set_parent(frame);
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        self.picking = true;
+        std::thread::spawn(move || {
+            let files = dialog.pick_files().unwrap_or_default();
+            let _ = tx.send(Msg::Sent(offer_all(&files, admin::send_file)));
+            ctx.request_repaint();
+        });
+    }
+
+    fn send_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        p: &Palette,
+    ) {
+        if self.status.is_none() || self.devices.is_empty() {
+            return;
+        }
+        let (hint, ready) = send_hint(&self.devices);
+        card(ui, p.container, |ui| {
+            ui.horizontal(|ui| {
+                disc(ui, 46.0, p.secondary, Icon::Upload, PRIMARY);
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.label(RichText::new("Send files").family(bold()).size(16.5));
+                    ui.label(RichText::new(hint).size(13.0).color(p.variant));
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let enabled = ready && !self.picking;
+                    if ui
+                        .add_enabled_ui(enabled, |ui| pill(ui, "Choose", Look::Primary, false))
+                        .inner
+                        .clicked()
+                    {
+                        self.pick_and_send(ctx, frame);
+                    }
+                });
+            });
+        });
+    }
+
+    fn home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, frame: &eframe::Frame, p: &Palette) {
         self.status_card(ui, p);
         self.autostart_card(ui, ctx, p);
+        self.send_card(ui, ctx, frame, p);
         ui.add_space(6.0);
         let running = self.status.is_some();
         ui.horizontal(|ui| {
@@ -1073,7 +1171,7 @@ fn main() -> eframe::Result {
         .with_title("Zenvy")
         .with_app_id("zenvy")
         .with_inner_size([460.0, 700.0])
-        .with_min_inner_size([400.0, 520.0]);
+        .with_min_inner_size([400.0, 600.0]);
     if let Some(i) = icon {
         viewport = viewport.with_icon(i);
     }
@@ -1099,6 +1197,36 @@ mod tests {
         assert_eq!(ago(200_000), "2 d ago");
         assert_eq!(host_only("https://192.168.1.20:7878"), "192.168.1.20:7878");
         assert_eq!(host_only("192.168.1.20:7878/"), "192.168.1.20:7878");
+    }
+
+    #[test]
+    fn sending_needs_a_phone_with_the_files_permission() {
+        let phone = |scopes: &[&str], online| Device {
+            id: "a".into(),
+            name: "Pixel".into(),
+            scopes: scopes.iter().map(|s| s.to_string()).collect(),
+            created_at: None,
+            last_seen: None,
+            online,
+        };
+        assert!(!send_hint(&[phone(&["view"], true)]).1);
+        let away = send_hint(&[phone(&["files"], false)]);
+        let here = send_hint(&[phone(&["files"], false), phone(&["files"], true)]);
+        assert!(away.1 && here.1 && away.0 != here.0);
+    }
+
+    #[test]
+    fn picked_files_are_offered_and_a_refusal_names_the_file() {
+        let files = [PathBuf::from("/x/a.txt"), PathBuf::from("/x/b.txt")];
+        assert_eq!(offer_all(&[], |_| Ok(())), Ok(String::new()));
+        assert!(offer_all(&files[..1], |_| Ok(()))
+            .unwrap()
+            .contains("a.txt"));
+        assert!(offer_all(&files, |_| Ok(())).unwrap().contains("2 files"));
+        assert_eq!(
+            offer_all(&files, |_| Err("too large".into())),
+            Err("a.txt: too large".into())
+        );
     }
 
     #[test]

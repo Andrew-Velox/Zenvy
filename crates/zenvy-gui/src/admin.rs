@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
@@ -122,6 +122,14 @@ pub fn set_scope(id: &str, scope: &str, on: bool) -> Result<(), String> {
 
 pub fn revoke(id: &str) -> Result<(), String> {
     expect_ok(request(json!({ "op": "revoke", "id": id }))?)
+}
+
+/// Offers a file to the connected phones (the same as `zenvyd send`); each phone chooses whether to download it.
+pub fn send_file(path: &Path) -> Result<(), String> {
+    let path = path
+        .to_str()
+        .ok_or("That file name cannot be used: it is not valid text")?;
+    expect_ok(request(json!({ "op": "send", "path": path }))?)
 }
 
 /// An already paired phone with the same name as the one asking to pair.

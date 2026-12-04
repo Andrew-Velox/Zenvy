@@ -64,7 +64,7 @@ The easiest way is the **Zenvy window** that the installer adds to your launcher
 
 ![The Zenvy desktop window: phones with their permissions, the QR code, and approving a phone](docs/media/desktop.webp)
 
-It shows whether the agent is running, lists your phones with a switch for each permission, and pairs a new phone. Its **Start with PC** switch makes the agent start by itself every time you log in. Pairing and permissions are available from the terminal too, and the steps below use the terminal.
+It shows whether the agent is running, lists your phones with a switch for each permission, and pairs a new phone. **Send files** offers files from the PC to phones that have the Files permission; accept them on the phone's Keyboard tab within 10 minutes (from a terminal: `zenvyd send <file>`). Its **Start with PC** switch makes the agent start by itself every time you log in. Pairing and permissions are available from the terminal too, and the steps below use the terminal.
 
 1. Install the Android app (the APK from the release, or build it: [android/README.md](android/README.md)).
 2. On the PC run `zenvyd pair`. It shows a QR code.
@@ -103,7 +103,7 @@ Everything optional simply turns its feature off when a tool is missing. `zenvyd
 | Brightness | `ddcutil` with DDC/CI enabled on the monitor, or a laptop backlight |
 | Desktop notices | `notify-send` (`libnotify`) |
 | Power and lock | `systemd` (`systemctl`, `loginctl`) |
-| The Zenvy window | a Wayland or X11 session with OpenGL (Mesa); `libxkbcommon` |
+| The Zenvy window | a Wayland or X11 session with OpenGL (Mesa); `libxkbcommon`; for **Send files**, an `xdg-desktop-portal` file chooser (GTK or KDE) or `zenity` |
 
 ### Letting the agent type and click
 

@@ -11,6 +11,7 @@ makedepends=('cargo' 'pkgconf')
 # Arch's default LTO flags break linking the C crypto library (aws-lc) that rustls uses
 options=('!lto')
 optdepends=(
+  'xdg-desktop-portal-gtk: file chooser for Send files in the Zenvy window (or another FileChooser portal)'
   'grim: screen preview'
   'wl-clipboard: clipboard transfer and opening links'
   'libpulse: volume control and phone speaker (pactl, parec)'

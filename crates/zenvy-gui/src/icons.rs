@@ -17,6 +17,7 @@ pub enum Icon {
     Bolt,
     WifiOff,
     Shield,
+    Upload,
 }
 
 fn arc(cx: f32, cy: f32, r: f32, from_deg: f32, to_deg: f32) -> Vec<(f32, f32)> {
@@ -52,6 +53,11 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
         )
     };
     match icon {
+        Icon::Upload => {
+            line(&[(12.0, 15.0), (12.0, 3.5)]);
+            line(&[(7.0, 8.5), (12.0, 3.5), (17.0, 8.5)]);
+            line(&[(3.5, 15.0), (3.5, 20.5), (20.5, 20.5), (20.5, 15.0)]);
+        }
         Icon::Check => {
             line(&[(4.5, 12.5), (9.5, 17.5), (19.5, 6.5)]);
         }
